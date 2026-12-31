@@ -31,16 +31,20 @@ const loadText=t=>$('#loading-detail').textContent=t;
 function visibleVersions(){return state.version==='compare'?['existing','proposed']:[state.version]}
 function createScene(version){
  const wrap=document.createElement('div');wrap.className='canvas-wrap';wrap.dataset.version=version;$('#scene').prepend(wrap);
- const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,state.quality?1.6:1.0));renderer.setClearColor(0xe7e7eb);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.0;renderer.shadowMap.enabled=state.quality;renderer.shadowMap.type=THREE.PCFSoftShadowMap;wrap.append(renderer.domElement);
+ const renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,state.quality?1.6:1.0));renderer.setClearColor(0xffffff);renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.NoToneMapping;renderer.toneMappingExposure=1.0;renderer.shadowMap.enabled=state.quality;renderer.shadowMap.type=THREE.VSMShadowMap;wrap.append(renderer.domElement);
  const scene=new THREE.Scene(), group=new THREE.Group(), measures=new THREE.Group();scene.add(group,measures);
- const pmrem=new THREE.PMREMGenerator(renderer), room=new RoomEnvironment();scene.environment=pmrem.fromScene(room,.025).texture;room.dispose();pmrem.dispose();scene.environmentIntensity=.68;
- scene.add(new THREE.HemisphereLight(0xffffff,0xb7a9ac,.65));
- const sun=new THREE.DirectionalLight(0xfff5e7,2.2);sun.position.set(7,12,-7);sun.castShadow=state.quality;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-9,right:9,top:9,bottom:-9,near:0.5,far:30});sun.shadow.bias=-.0005;sun.shadow.normalBias=.012;sun.shadow.radius=3;scene.add(sun);
- const fill=new THREE.DirectionalLight(0xdde9ff,.32);fill.position.set(-7,7,8);scene.add(fill);for(const [x,y,z] of [[3.0,2.35,1.8],[3,2.3,-1.8],[1,2.3,1.25],[1.3,2.3,4.5]]){const l=new THREE.PointLight(0xfff7e8,9,4,2);l.position.set(x,y,z);scene.add(l);}
+ const pmrem=new THREE.PMREMGenerator(renderer), room=new RoomEnvironment();scene.environment=pmrem.fromScene(room,.025).texture;room.dispose();pmrem.dispose();scene.environmentIntensity=.45;
+ scene.add(new THREE.HemisphereLight(0xffffff,0xababae,.76));
+ // Diffuse lateral daylight: distinct light and shade planes, with a soft penumbra.
+ const sun=new THREE.DirectionalLight(0xffffff,1.05);
+ sun.position.set(-6.5,7.5,-1.8);sun.target.position.set(2.05,.85,0);scene.add(sun.target);
+ sun.castShadow=state.quality;sun.shadow.mapSize.set(2048,2048);Object.assign(sun.shadow.camera,{left:-7.8,right:7.8,top:7.8,bottom:-7.8,near:0.5,far:28});
+ sun.shadow.bias=-.0002;sun.shadow.normalBias=.006;sun.shadow.radius=6;sun.shadow.blurSamples=8;sun.shadow.intensity=.88;scene.add(sun);
+ const fill=new THREE.DirectionalLight(0xffffff,.13);fill.position.set(5,5,7);scene.add(fill);
  const persp=new THREE.PerspectiveCamera(42,1,.02,120), ortho=new THREE.OrthographicCamera(-6,6,6,-6,.01,100);let camera=persp;
  const controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=false;controls.minDistance=.18;controls.maxDistance=60;controls.screenSpacePanning=true;controls.minZoom=.08;controls.maxZoom=30;controls.zoomSpeed=.9;controls.rotateSpeed=.75;
  const composer=new EffectComposer(renderer);const renderPass=new RenderPass(scene,persp);composer.addPass(renderPass);
- const aoPass=new GTAOPass(scene,persp,1,1);aoPass.updateGtaoMaterial({radius:.35,thickness:.45,distanceExponent:1.4,scale:1,samples:16});aoPass.blendIntensity=.48;const aoRender=aoPass.render.bind(aoPass);aoPass.render=(...args)=>{const hidden=[];group.traverse(x=>{if(x.isMesh&&x.visible&&(x.material.transparent||/curtain.*mesh|mesh.*curtain/i.test(x.material.name))){hidden.push(x);x.visible=false;}});try{aoRender(...args);}finally{for(const x of hidden)x.visible=true;}};composer.addPass(aoPass);composer.addPass(new OutputPass());
+ const aoPass=new GTAOPass(scene,persp,1,1);aoPass.updateGtaoMaterial({radius:.68,thickness:.65,distanceExponent:1.65,scale:1.15,samples:32});aoPass.blendIntensity=1.0;aoPass.updatePdMaterial?.({radius:6,rings:3,samples:16,depthPhi:3,normalPhi:8,lumaPhi:5});const aoRender=aoPass.render.bind(aoPass);aoPass.render=(...args)=>{const hidden=[];group.traverse(x=>{if(x.isMesh&&x.visible&&(x.material.transparent||/curtain.*mesh|mesh.*curtain/i.test(x.material.name))){hidden.push(x);x.visible=false;}});try{aoRender(...args);}finally{for(const x of hidden)x.visible=true;}};composer.addPass(aoPass);composer.addPass(new OutputPass());
  const obj={composer,renderPass,aoPass,version,wrap,renderer,scene,group,measures,persp,ortho,camera,controls,sun,span:6.0,labels:[],assets:[],ready:false};
  const rs=new ResizeObserver(()=>resize(obj));rs.observe(wrap);obj.resizeObserver=rs;
  controls.addEventListener('change',()=>{if(!sync){sync=true;for(const s of scenes.values()){if(s!==obj&&s.ready&&s.wrap.style.display!=='none'){s.camera.position.copy(obj.camera.position);s.camera.quaternion.copy(obj.camera.quaternion);s.controls.target.copy(obj.controls.target);s.camera.zoom=obj.camera.zoom;s.camera.updateProjectionMatrix();s.controls.update();render(s);}}sync=false;}render(obj);});
@@ -86,7 +90,7 @@ function projectUV(g,scale){
  }g.setAttribute('uv',new THREE.BufferAttribute(uv,2));
 }
 function enhanceMaterial(mesh,m){
- const name=m.name.toLowerCase();m.envMapIntensity=.85;let type='',scale=.35,rough=m.roughness;
+ const name=m.name.toLowerCase();m.envMapIntensity=.65;let type='',scale=.35,rough=m.roughness;
  if(m.map){m.map.anisotropy=12;rough=name.includes('wood')?.46:.36;type='stone';}
  else if(/honey brown|wood|laminate/.test(name)){type='wood';scale=.8;rough=.48;}
  else if(/fabric|curtain|bedding|mattress|upholster|cushion|linen/.test(name)&&!(/track|metal|glider|nylon/.test(name))){type='fabric';scale=.10;rough=.91;}
@@ -94,12 +98,23 @@ function enhanceMaterial(mesh,m){
  else if(/ceramic|porcelain|tile|stone|solid surface|pot/.test(name)){type='stone';scale=.55;rough=.40;}
  else if(/stainless|steel|alumini|chrome/.test(name)){type='metal';scale=.2;rough=name.includes('polished')?.14:.28;}
  if(type){const t=finishTexture(type);if(!m.map){projectUV(mesh.geometry,scale);if(type==='wood'||type==='fabric')m.map=t.map;}if(!m.transparent){m.normalMap=t.normal;m.normalScale.set(type==='stone'?.2:.24,type==='stone'?.2:.24);}m.roughnessMap=t.rough;m.roughness=rough;}
+ if(name==='paint (1)'){
+  // Rhino diffuse is #331b35; no procedural color tint. Suppress white room-environment glare.
+  m.color.setRGB(51/255,27/255,53/255,THREE.SRGBColorSpace);m.map=null;m.normalMap=null;m.roughnessMap=null;m.roughness=.70;m.metalness=0;m.envMapIntensity=.10;
+  // Physical dielectric with subdued specular lobe, retaining directional shading.
+  const p=new THREE.MeshPhysicalMaterial({name:m.name,color:m.color.clone(),side:m.side,metalness:0,roughness:.46,envMapIntensity:.30,specularIntensity:.28});
+  // Rendered Rhino reference is a muted neutral-purple, due to neutral reflected light.
+  // Use a small neutral ambient contribution, instead of a saturated paint override.
+  p.emissive.setRGB(.031,.031,.031,THREE.LinearSRGBColorSpace);p.emissiveIntensity=1;
+  mesh.material=p;m=p;
+ }
+ if(name==='entrance reception muted pink'){m.color.setRGB(189/255,163/255,191/255,THREE.SRGBColorSpace);m.map=null;m.roughness=.85;m.envMapIntensity=.10;}
  if(name==='leaves'){m.roughness=.37;m.envMapIntensity=.7;m.side=THREE.DoubleSide;}
  if(name.includes('mirror')){m.roughness=.035;m.metalness=1;m.envMapIntensity=1.3;}
  m.needsUpdate=true;
 }
 function addAsset(o,gltf){
- const model=gltf.scene;model.traverse(x=>{if(x.isMesh){x.castShadow=true;x.receiveShadow=true;const m=x.material;if(m){enhanceMaterial(x,m);if(m.transparent){m.depthWrite=false;x.castShadow=false;}}}});o.group.add(model);o.assets.push(model);
+ const model=gltf.scene;model.traverse(x=>{if(x.isMesh){x.castShadow=true;x.receiveShadow=true;const m=x.material;if(m){enhanceMaterial(x,m);if(x.material.transparent){x.material.depthWrite=false;x.castShadow=false;}}}});o.group.add(model);o.assets.push(model);
 }
 async function ensure(v){
  if(scenes.has(v))return scenes.get(v);const o=createScene(v);
@@ -156,6 +171,9 @@ function renderPanel(){
 }
 $$('[data-version]').forEach(b=>b.onclick=()=>switchVersion(b.dataset.version));$$('[data-tab]').forEach(b=>b.onclick=()=>{state.tab=b.dataset.tab;renderPanel();});
 $('#mobile-nav').onclick=()=>$('#panel').classList.toggle('open');$('#home').onclick=()=>chooseView('overall');$('#dimensions').onclick=()=>{state.dims=!state.dims;updateVisibility();updateControls()};$('#walls').onclick=()=>{state.walls=!state.walls;updateControls();updateVisibility()};$('#quality').onclick=()=>{state.quality=!state.quality;for(const s of scenes.values()){s.renderer.setPixelRatio(Math.min(devicePixelRatio,state.quality?1.6:1));s.renderer.shadowMap.enabled=state.quality;s.sun.castShadow=state.quality;resize(s);render(s);}updateControls();};
-async function boot(){try{[manifest,tasks]=await Promise.all([fetch('./manifest.json?v=2').then(r=>r.json()),fetch('./changes.json').then(r=>r.json())]);renderPanel();await switchVersion('proposed');}catch(e){$('#loading').hidden=true;$('#scene-error').hidden=false;$('#scene-error').textContent='Unable to initialize the viewer: '+e.message;console.error(e);}}
+async function boot(){try{[manifest,tasks]=await Promise.all([fetch('./manifest.json?v=local4').then(r=>r.json()),fetch('./changes.json').then(r=>r.json())]);renderPanel();await switchVersion('proposed');}catch(e){$('#loading').hidden=true;$('#scene-error').hidden=false;$('#scene-error').textContent='Unable to initialize the viewer: '+e.message;console.error(e);}}
+if(location.hostname==='localhost'||location.hostname==='127.0.0.1'){
+ window.briosoPreview={scenes,state,chooseView,selectCab,render,switchVersion};
+}
 boot();
 

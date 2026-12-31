@@ -37,9 +37,9 @@
   },
   "proposed": {
     "files": [
-      "proposed-v2-0.glb.gz"
+      "proposed-local-0.glb.gz"
     ],
-    "originalObjects": 8058,
+    "originalObjects": 1554,
     "cabinetry": {
       "hybrid": {
         "label": "Existing 3-in-1 hybrid cabinet",
@@ -165,7 +165,7 @@
           2.4000000953674316,
           3.5920000076293945
         ],
-        "parts": 53
+        "parts": 77
       },
       "reception-display": {
         "label": "Reception display shelving",
