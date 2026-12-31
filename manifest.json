@@ -1,7 +1,7 @@
 {
   "existing": {
     "files": [
-      "existing-0.glb.gz"
+      "existing-v2-0.glb.gz"
     ],
     "originalObjects": 3230,
     "cabinetry": {
@@ -37,7 +37,7 @@
   },
   "proposed": {
     "files": [
-      "proposed-0.glb.gz"
+      "proposed-v2-0.glb.gz"
     ],
     "originalObjects": 8058,
     "cabinetry": {
@@ -227,7 +227,7 @@
   },
   "proposed-plants": {
     "files": [
-      "proposed-plants-0.glb.gz"
+      "proposed-plants-v2-0.glb.gz"
     ],
     "originalObjects": 62,
     "cabinetry": {}
